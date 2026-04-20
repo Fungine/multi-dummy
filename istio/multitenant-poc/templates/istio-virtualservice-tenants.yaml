@@ -1,0 +1,43 @@
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: tenants
+  labels:
+    {{- include "mt.labels" . | nindent 4 }}
+spec:
+  hosts:
+    - {{ include "mt.tenantAHost" . | quote }}
+    - {{ include "mt.tenantBHost" . | quote }}
+  gateways:
+    - multitenant-gateway
+  http:
+    # Tenant A — route to the tenant-A oauth2-proxy instance. The per-proxy
+    # allowed_groups enforces tenant membership early (403 before the request
+    # ever reaches the app); the AuthorizationPolicy on the app is the
+    # authoritative check backed by a validated JWT.
+    - match:
+        - authority:
+            exact: {{ include "mt.tenantAHost" . | quote }}
+      headers:
+        request:
+          set:
+            X-Tenant-Id: {{ include "mt.tenantAId" . | quote }}
+      route:
+        - destination:
+            host: oauth2-proxy-tenanta
+            port:
+              number: 4180
+
+    # Tenant B
+    - match:
+        - authority:
+            exact: {{ include "mt.tenantBHost" . | quote }}
+      headers:
+        request:
+          set:
+            X-Tenant-Id: {{ include "mt.tenantBId" . | quote }}
+      route:
+        - destination:
+            host: oauth2-proxy-tenantb
+            port:
+              number: 4180

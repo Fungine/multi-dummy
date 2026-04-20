@@ -1,0 +1,63 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: oauth2-proxy-tenanta
+  labels:
+    {{- include "mt.labels" . | nindent 4 }}
+    app: oauth2-proxy-tenanta
+    tenant: {{ include "mt.tenantAId" . | quote }}
+data:
+  oauth2-proxy.cfg: |
+    # ---- provider ----
+    provider      = "keycloak-oidc"
+    client_id     = "{{ .Values.oauth2Proxy.clientId }}"
+    # client_secret + cookie_secret are supplied via --client-secret / --cookie-secret
+    # from the mounted Secret (see Deployment args).
+
+    # Skip OIDC discovery because the browser-facing URL (auth.<ns>) and the
+    # server-to-server URL (keycloak service DNS) are different — discovery
+    # would return URLs oauth2-proxy cannot reach from inside the pod.
+    skip_oidc_discovery = true
+    oidc_issuer_url     = "{{ include "mt.issuer" . }}"
+    login_url           = "{{ include "mt.issuer" . }}/protocol/openid-connect/auth"
+    redeem_url          = "{{ include "mt.keycloakClusterUrl" . }}/realms/{{ .Values.keycloak.realm }}/protocol/openid-connect/token"
+    oidc_jwks_url       = "{{ include "mt.keycloakClusterUrl" . }}/realms/{{ .Values.keycloak.realm }}/protocol/openid-connect/certs"
+
+    # ---- server ----
+    http_address  = "0.0.0.0:4180"
+    reverse_proxy = true
+
+    # ---- upstream (forward to the app directly) ----
+    upstreams                 = ["http://dummy-web-app:{{ .Values.app.port }}"]
+    pass_host_header          = true
+    pass_authorization_header = true
+    pass_access_token         = false
+    pass_user_headers         = true
+    set_xauthrequest          = true
+
+    # ---- scopes / claims ----
+    # Only "openid" — the realm exposes a single client scope `tenant-groups`
+    # which already carries `groups`, `preferred_username`, `email`, and the
+    # `aud` mapper. Requesting `profile`/`email` as separate scopes fails
+    # with invalid_scope because those scopes are not assigned to the client.
+    scope             = "openid"
+    oidc_groups_claim = "groups"
+    email_domains     = ["*"]
+
+    # Tenant enforcement — only users in /tenants/tenantA are granted access
+    # by this proxy instance. A tenant-B user authenticated in Keycloak via
+    # SSO still receives 403 here.
+    allowed_groups    = ["/tenants/{{ include "mt.tenantAId" . }}"]
+
+    # ---- cookies: host-only so tenantA session does not leak to tenantB ----
+    cookie_domains    = []
+    cookie_secure     = false
+    cookie_httponly   = true
+    cookie_samesite   = "lax"
+
+    # auth host is whitelisted so the Keycloak end-session URL chained into
+    # /oauth2/sign_out?rd=... is accepted as a valid post-logout redirect.
+    whitelist_domains = ["{{ include "mt.tenantAHost" . }}", "{{ include "mt.authHost" . }}"]
+    redirect_url      = ""
+
+    skip_provider_button = true

@@ -1,0 +1,17 @@
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: keycloak
+  labels:
+    {{- include "mt.labels" . | nindent 4 }}
+spec:
+  hosts:
+    - {{ include "mt.authHost" . | quote }}
+  gateways:
+    - multitenant-gateway
+  http:
+    - route:
+        - destination:
+            host: keycloak
+            port:
+              number: 8080

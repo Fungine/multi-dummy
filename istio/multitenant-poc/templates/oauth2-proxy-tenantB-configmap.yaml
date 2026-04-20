@@ -1,0 +1,44 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: oauth2-proxy-tenantb
+  labels:
+    {{- include "mt.labels" . | nindent 4 }}
+    app: oauth2-proxy-tenantb
+    tenant: {{ include "mt.tenantBId" . | quote }}
+data:
+  oauth2-proxy.cfg: |
+    provider      = "keycloak-oidc"
+    client_id     = "{{ .Values.oauth2Proxy.clientId }}"
+
+    skip_oidc_discovery = true
+    oidc_issuer_url     = "{{ include "mt.issuer" . }}"
+    login_url           = "{{ include "mt.issuer" . }}/protocol/openid-connect/auth"
+    redeem_url          = "{{ include "mt.keycloakClusterUrl" . }}/realms/{{ .Values.keycloak.realm }}/protocol/openid-connect/token"
+    oidc_jwks_url       = "{{ include "mt.keycloakClusterUrl" . }}/realms/{{ .Values.keycloak.realm }}/protocol/openid-connect/certs"
+
+    http_address  = "0.0.0.0:4180"
+    reverse_proxy = true
+
+    upstreams                 = ["http://dummy-web-app:{{ .Values.app.port }}"]
+    pass_host_header          = true
+    pass_authorization_header = true
+    pass_access_token         = false
+    pass_user_headers         = true
+    set_xauthrequest          = true
+
+    scope             = "openid"
+    oidc_groups_claim = "groups"
+    email_domains     = ["*"]
+
+    allowed_groups    = ["/tenants/{{ include "mt.tenantBId" . }}"]
+
+    cookie_domains    = []
+    cookie_secure     = false
+    cookie_httponly   = true
+    cookie_samesite   = "lax"
+
+    whitelist_domains = ["{{ include "mt.tenantBHost" . }}", "{{ include "mt.authHost" . }}"]
+    redirect_url      = ""
+
+    skip_provider_button = true

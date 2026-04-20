@@ -1,0 +1,54 @@
+<!-- src/main/resources/templates/headers.html -->
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8" />
+    <title>Header propagation check</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 24px; }
+        table { border-collapse: collapse; width: 100%; max-width: 800px; }
+        th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
+        th { background: #f4f4f4; }
+        .missing { color: #b00; font-weight: bold; }
+        .logout { float: right; padding: 6px 14px; background: #c00; color: #fff; text-decoration: none; border-radius: 4px; font-size: 14px; }
+        .logout:hover { background: #900; }
+    </style>
+</head>
+<body>
+<a class="logout" th:href="${logoutUrl}">Logout</a>
+<h1>Header propagation check</h1>
+
+<p><strong>Tenant header</strong> expected: <code>X-Tenant-Id</code></p>
+<p><strong>User header</strong> expected: <code>X-User-Id</code></p>
+
+<h2>Specific headers</h2>
+<table>
+    <thead>
+    <tr><th>Header</th><th>Value</th></tr>
+    </thead>
+    <tbody>
+    <tr>
+        <td>X-Tenant-Id</td>
+        <td th:text="${tenant != null} ? ${tenant} : 'MISSING'" th:classappend="${tenant == null} ? ' missing' : ''">MISSING</td>
+    </tr>
+    <tr>
+        <td>X-User-Id</td>
+        <td th:text="${user != null} ? ${user} : 'MISSING'" th:classappend="${user == null} ? ' missing' : ''">MISSING</td>
+    </tr>
+    </tbody>
+</table>
+
+<h2>All incoming headers</h2>
+<table>
+    <thead>
+    <tr><th>Header</th><th>Value</th></tr>
+    </thead>
+    <tbody>
+    <tr th:each="entry : ${headers}">
+        <td th:text="${entry.key}">Header-Name</td>
+        <td th:text="${entry.value}">Header-Value</td>
+    </tr>
+    </tbody>
+</table>
+</body>
+</html>

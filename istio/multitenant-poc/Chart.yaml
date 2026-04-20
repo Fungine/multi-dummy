@@ -1,0 +1,10 @@
+apiVersion: v2
+name: multitenant-poc
+description: >
+  Multi-tenant PoC on EKS with Istio. Deploys Keycloak (ephemeral H2),
+  oauth2-proxy, and dummy-web-app behind an Istio ingress gateway.
+  Tenant-hostname isolation is enforced by Istio AuthorizationPolicy
+  against the authenticated user's Keycloak group claims.
+type: application
+version: 0.1.0
+appVersion: "1.0.0"

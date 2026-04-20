@@ -1,0 +1,43 @@
+# Renames oauth2-proxy's `X-Auth-Request-Preferred-Username` to `X-User-Id`
+# on ingress into the dummy-web-app sidecar, so the existing Thymeleaf
+# template that looks for `X-User-Id` renders the value.
+#
+# Why preferred_username and not X-Auth-Request-User? The keycloak-oidc
+# provider maps `X-Auth-Request-User` to the `sub` claim (a UUID) and puts
+# the actual username in the separate `X-Auth-Request-Preferred-Username`
+# header. Reading X-Auth-Request-User would render the UUID in the app.
+#
+# We do this at the app's inbound sidecar (not the gateway) because the
+# header does not exist yet when the request first hits the gateway — it
+# is injected by oauth2-proxy after authentication.
+apiVersion: networking.istio.io/v1alpha3
+kind: EnvoyFilter
+metadata:
+  name: dummy-web-app-user-header
+  labels:
+    {{- include "mt.labels" . | nindent 4 }}
+spec:
+  workloadSelector:
+    labels:
+      app: dummy-web-app
+  configPatches:
+    - applyTo: HTTP_FILTER
+      match:
+        context: SIDECAR_INBOUND
+        listener:
+          filterChain:
+            filter:
+              name: envoy.filters.network.http_connection_manager
+      patch:
+        operation: INSERT_BEFORE
+        value:
+          name: envoy.filters.http.lua
+          typed_config:
+            "@type": type.googleapis.com/envoy.extensions.filters.http.lua.v3.Lua
+            inline_code: |
+              function envoy_on_request(request_handle)
+                local user = request_handle:headers():get("x-auth-request-preferred-username")
+                if user and user ~= "" then
+                  request_handle:headers():replace("x-user-id", user)
+                end
+              end

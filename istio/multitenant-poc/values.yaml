@@ -1,0 +1,83 @@
+# ============================================================================
+# Hostnames
+# Derived from .Release.Namespace unless overridden.
+#   auth.<ns>      -> Keycloak
+#   tenantA.<ns>   -> dummy-web-app (via oauth2-proxy), tenant A
+#   tenantB.<ns>   -> dummy-web-app (via oauth2-proxy), tenant B
+# Leave empty to auto-derive from the release namespace.
+# ============================================================================
+hosts:
+  auth: ""
+  tenantA: ""
+  tenantB: ""
+
+# ============================================================================
+# Istio
+# ============================================================================
+istio:
+  # The Gateway selector. Default matches the standard Istio ingress gateway
+  # installed in istio-system by istioctl/helm.
+  gatewaySelector:
+    istio: ingressgateway
+
+# ============================================================================
+# Keycloak
+# ============================================================================
+keycloak:
+  image:
+    repository: quay.io/keycloak/keycloak
+    tag: "26.0"
+    pullPolicy: IfNotPresent
+  replicas: 1
+  admin:
+    username: admin
+    password: admin
+  realm: multitenant
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: 1000m
+      memory: 1Gi
+
+# ============================================================================
+# oauth2-proxy
+# ============================================================================
+oauth2Proxy:
+  image:
+    repository: quay.io/oauth2-proxy/oauth2-proxy
+    tag: v7.7.1
+    pullPolicy: IfNotPresent
+  replicas: 1
+  clientId: oauth2-proxy
+  # In real deployments, source these from an external secret manager.
+  clientSecret: oauth2-proxy-secret
+  cookieSecret: "0123456789abcdef0123456789abcdef"   # 32 bytes for AES-256
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
+
+# ============================================================================
+# dummy-web-app
+# Build the existing Dockerfile (../dummy-web-app) and push to an ECR repo;
+# set .image.repository + .image.tag accordingly before `helm install`.
+# ============================================================================
+app:
+  image:
+    repository: REPLACE_ME/dummy-web-app
+    tag: "0.0.1-SNAPSHOT"
+    pullPolicy: IfNotPresent
+  replicas: 1
+  port: 8080
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: 1000m
+      memory: 1Gi

@@ -1,0 +1,21 @@
+# Validates Keycloak-issued JWTs forwarded by oauth2-proxy
+# (pass_authorization_header=true puts them in `Authorization: Bearer ...`).
+#
+# Istio extracts `request.auth.claims[*]` from the validated token so
+# AuthorizationPolicy can match them. If the token is missing/invalid, no
+# claims are populated — the AuthorizationPolicy below then denies the
+# request because none of its rules match.
+apiVersion: security.istio.io/v1
+kind: RequestAuthentication
+metadata:
+  name: dummy-web-app-jwt
+  labels:
+    {{- include "mt.labels" . | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      app: dummy-web-app
+  jwtRules:
+    - issuer: {{ include "mt.issuer" . | quote }}
+      jwksUri: "{{ include "mt.keycloakClusterUrl" . }}/realms/{{ .Values.keycloak.realm }}/protocol/openid-connect/certs"
+      forwardOriginalToken: true

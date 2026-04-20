@@ -1,0 +1,42 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: dummy-web-app
+  labels:
+    {{- include "mt.labels" . | nindent 4 }}
+    app: dummy-web-app
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dummy-web-app
+  labels:
+    {{- include "mt.labels" . | nindent 4 }}
+    app: dummy-web-app
+spec:
+  replicas: {{ .Values.app.replicas }}
+  selector:
+    matchLabels:
+      app: dummy-web-app
+  template:
+    metadata:
+      labels:
+        {{- include "mt.labels" . | nindent 8 }}
+        app: dummy-web-app
+    spec:
+      serviceAccountName: dummy-web-app
+      containers:
+        - name: app
+          image: "{{ .Values.app.image.repository }}:{{ .Values.app.image.tag }}"
+          imagePullPolicy: {{ .Values.app.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.app.port }}
+          readinessProbe:
+            httpGet:
+              path: /headers
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 10
+          resources:
+            {{- toYaml .Values.app.resources | nindent 12 }}

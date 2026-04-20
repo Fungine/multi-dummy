@@ -1,0 +1,151 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: keycloak-realm
+  labels:
+    {{- include "mt.labels" . | nindent 4 }}
+    app: keycloak
+data:
+  realm-export.json: |
+    {
+      "realm": "{{ .Values.keycloak.realm }}",
+      "enabled": true,
+      "sslRequired": "none",
+      "registrationAllowed": false,
+      "loginWithEmailAllowed": true,
+      "duplicateEmailsAllowed": false,
+      "resetPasswordAllowed": false,
+      "editUsernameAllowed": false,
+      "bruteForceProtected": false,
+      "accessTokenLifespan": 300,
+      "groups": [
+        {
+          "name": "tenants",
+          "path": "/tenants",
+          "subGroups": [
+            { "name": "{{ include "mt.tenantAId" . }}", "path": "/tenants/{{ include "mt.tenantAId" . }}" },
+            { "name": "{{ include "mt.tenantBId" . }}", "path": "/tenants/{{ include "mt.tenantBId" . }}" }
+          ]
+        }
+      ],
+      "users": [
+        {
+          "username": "usera",
+          "enabled": true,
+          "emailVerified": true,
+          "email": "usera@example.com",
+          "firstName": "User",
+          "lastName": "A",
+          "credentials": [
+            { "type": "password", "value": "usera", "temporary": false }
+          ],
+          "groups": ["/tenants/{{ include "mt.tenantAId" . }}"]
+        },
+        {
+          "username": "userb",
+          "enabled": true,
+          "emailVerified": true,
+          "email": "userb@example.com",
+          "firstName": "User",
+          "lastName": "B",
+          "credentials": [
+            { "type": "password", "value": "userb", "temporary": false }
+          ],
+          "groups": ["/tenants/{{ include "mt.tenantBId" . }}"]
+        }
+      ],
+      "clientScopes": [
+        {
+          "name": "tenant-groups",
+          "description": "Groups + preferred_username + email + audience for the oauth2-proxy client",
+          "protocol": "openid-connect",
+          "attributes": {
+            "include.in.token.scope": "true",
+            "display.on.consent.screen": "false"
+          },
+          "protocolMappers": [
+            {
+              "name": "groups",
+              "protocol": "openid-connect",
+              "protocolMapper": "oidc-group-membership-mapper",
+              "consentRequired": false,
+              "config": {
+                "full.path": "true",
+                "id.token.claim": "true",
+                "access.token.claim": "true",
+                "userinfo.token.claim": "true",
+                "claim.name": "groups"
+              }
+            },
+            {
+              "name": "preferred_username",
+              "protocol": "openid-connect",
+              "protocolMapper": "oidc-usermodel-property-mapper",
+              "consentRequired": false,
+              "config": {
+                "userinfo.token.claim": "true",
+                "user.attribute": "username",
+                "id.token.claim": "true",
+                "access.token.claim": "true",
+                "claim.name": "preferred_username",
+                "jsonType.label": "String"
+              }
+            },
+            {
+              "name": "email",
+              "protocol": "openid-connect",
+              "protocolMapper": "oidc-usermodel-attribute-mapper",
+              "consentRequired": false,
+              "config": {
+                "userinfo.token.claim": "true",
+                "user.attribute": "email",
+                "id.token.claim": "true",
+                "access.token.claim": "true",
+                "claim.name": "email",
+                "jsonType.label": "String"
+              }
+            },
+            {
+              "name": "audience",
+              "protocol": "openid-connect",
+              "protocolMapper": "oidc-audience-mapper",
+              "consentRequired": false,
+              "config": {
+                "included.client.audience": "{{ .Values.oauth2Proxy.clientId }}",
+                "id.token.claim": "false",
+                "access.token.claim": "true"
+              }
+            }
+          ]
+        }
+      ],
+      "clients": [
+        {
+          "clientId": "{{ .Values.oauth2Proxy.clientId }}",
+          "name": "oauth2-proxy",
+          "enabled": true,
+          "protocol": "openid-connect",
+          "publicClient": false,
+          "secret": "{{ .Values.oauth2Proxy.clientSecret }}",
+          "standardFlowEnabled": true,
+          "directAccessGrantsEnabled": true,
+          "serviceAccountsEnabled": false,
+          "redirectUris": [
+            "http://{{ include "mt.tenantAHost" . }}/oauth2/callback",
+            "http://{{ include "mt.tenantBHost" . }}/oauth2/callback"
+          ],
+          "webOrigins": [
+            "http://{{ include "mt.tenantAHost" . }}",
+            "http://{{ include "mt.tenantBHost" . }}"
+          ],
+          "attributes": {
+            "post.logout.redirect.uris": "http://{{ include "mt.tenantAHost" . }}/*##http://{{ include "mt.tenantBHost" . }}/*",
+            "access.token.lifespan": "300"
+          },
+          "defaultClientScopes": [
+            "tenant-groups"
+          ],
+          "optionalClientScopes": []
+        }
+      ]
+    }

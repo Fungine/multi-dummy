@@ -1,0 +1,61 @@
+# Tenant isolation — authoritative check at the app sidecar.
+#
+# A request reaches dummy-web-app only when ALL of the following hold
+# (conditions within a single rule are AND-ed; separate rules are OR-ed):
+#
+#   1. Source principal is the *tenant-specific* oauth2-proxy ServiceAccount
+#      — this prevents pods running under the tenant-B proxy SA from
+#      forwarding requests against the tenant-A hostname, and also blocks
+#      arbitrary in-cluster pods from bypassing oauth2-proxy and forging
+#      headers. Requires mesh mTLS (PERMISSIVE or STRICT) for principals
+#      to populate.
+#   2. The request's authority matches the tenant hostname.
+#   3. The validated JWT (see RequestAuthentication) carries the matching
+#      `/tenants/<tenant>` value in its `groups` claim. Claims are
+#      populated AFTER JWT validation, so they cannot be spoofed.
+#
+# Istio policy semantics: because there is an ALLOW policy selecting this
+# workload, the request is denied if no rule matches.
+#
+# Note: oauth2-proxy's own `allowed_groups` already rejects cross-tenant
+# traffic with 403 before the request reaches the app — this policy is the
+# defence-in-depth layer that remains true even if that config is lost.
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: dummy-web-app-tenant-enforce
+  labels:
+    {{- include "mt.labels" . | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      app: dummy-web-app
+  action: ALLOW
+  rules:
+    # Tenant A
+    - from:
+        - source:
+            principals:
+              - "cluster.local/ns/{{ .Release.Namespace }}/sa/oauth2-proxy-tenanta"
+      to:
+        - operation:
+            hosts:
+              - {{ include "mt.tenantAHost" . | quote }}
+      when:
+        - key: request.auth.claims[groups]
+          values:
+            - "/tenants/{{ include "mt.tenantAId" . }}"
+
+    # Tenant B
+    - from:
+        - source:
+            principals:
+              - "cluster.local/ns/{{ .Release.Namespace }}/sa/oauth2-proxy-tenantb"
+      to:
+        - operation:
+            hosts:
+              - {{ include "mt.tenantBHost" . | quote }}
+      when:
+        - key: request.auth.claims[groups]
+          values:
+            - "/tenants/{{ include "mt.tenantBId" . }}"

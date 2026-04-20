@@ -1,0 +1,16 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: oauth2-proxy-tenanta
+  labels:
+    {{- include "mt.labels" . | nindent 4 }}
+    app: oauth2-proxy-tenanta
+    tenant: {{ include "mt.tenantAId" . | quote }}
+spec:
+  type: ClusterIP
+  selector:
+    app: oauth2-proxy-tenanta
+  ports:
+    - name: http
+      port: 4180
+      targetPort: http

@@ -1,0 +1,68 @@
+services:
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0
+    command: ["start-dev", "--import-realm"]
+    environment:
+      # No external DB — start-dev uses the built-in H2 database.
+      # Realm is re-imported on every container start, so H2 losing state
+      # on restart is fine for a PoC.
+      # Keycloak is reached from the browser as http://auth.localhost/...
+      # (via nginx on :80) and from oauth2-proxy as http://keycloak:8080
+      # internally. KC_HOSTNAME makes issuer URLs match the browser view.
+      KC_HOSTNAME: http://auth.localhost
+      KC_HOSTNAME_STRICT: "false"
+      KC_HOSTNAME_STRICT_HTTPS: "false"
+      KC_HTTP_ENABLED: "true"
+      KC_PROXY_HEADERS: xforwarded
+      KEYCLOAK_ADMIN: admin
+      KEYCLOAK_ADMIN_PASSWORD: admin
+    volumes:
+      - ./keycloak:/opt/keycloak/data/import:ro
+    networks:
+      - edge
+
+  oauth2-proxy-tenantA:
+    image: quay.io/oauth2-proxy/oauth2-proxy:v7.7.1
+    command: ["--config=/etc/oauth2-proxy/oauth2-proxy.cfg"]
+    volumes:
+      - ./oauth2-proxy/oauth2-proxy-tenantA.cfg:/etc/oauth2-proxy/oauth2-proxy.cfg:ro
+    depends_on:
+      - keycloak
+    networks:
+      - edge
+
+  oauth2-proxy-tenantB:
+    image: quay.io/oauth2-proxy/oauth2-proxy:v7.7.1
+    command: ["--config=/etc/oauth2-proxy/oauth2-proxy.cfg"]
+    volumes:
+      - ./oauth2-proxy/oauth2-proxy-tenantB.cfg:/etc/oauth2-proxy/oauth2-proxy.cfg:ro
+    depends_on:
+      - keycloak
+    networks:
+      - edge
+
+  dummy-web-app:
+    image: task-dummy-web-app:latest
+    networks:
+      - edge
+
+  nginx:
+    image: nginx:1.27-alpine
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    ports:
+      - "80:80"
+    depends_on:
+      - oauth2-proxy-tenantA
+      - oauth2-proxy-tenantB
+      - dummy-web-app
+    networks:
+      edge:
+        aliases:
+          - tenantA.localhost
+          - tenantB.localhost
+          - auth.localhost
+
+networks:
+  edge:
+    driver: bridge
